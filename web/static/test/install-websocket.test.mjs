@@ -47,7 +47,7 @@ function page(upload = async () => [{ name: "app.ipa", path: "/tmp/app.ipa" }], 
     }),
   };
   const context = vm.createContext({
-    CertificateRevokeDialog: {}, SigningIssueList: {}, SigningPlan: {}, SourcePicker: {},
+    CertificateRevokeDialog: {}, SigningIssueList: {}, SigningPlan: {}, SourceTabs: {},
     WebSocket, createSigningReportStream, FormData, JSZip,
     createUploadGuard, uploadStallMessage, defaultUploadStallMs,
     // The upload guard relies on these browser globals, which a bare vm
@@ -435,6 +435,7 @@ test("revoked and expired certificates are not offered for pick", () => {
 // so the identifier of a chosen IPA is read in the browser.
 test("previews the bundle identifier of the chosen IPA", async () => {
   const { state } = page();
+  state.installMode = "file";
   state.form.custom_identifier = "";
   assert.equal(state.customIdentifierPlaceholder, "install.form.custom_identifier.placeholder");
 
@@ -459,6 +460,7 @@ test("clears the previewed bundle identifier when the mode changes", async () =>
 // A source build names its own bundle identifier.
 test("previews the bundle identifier of a selected source build", async () => {
   const { state } = page();
+  state.installMode = "source";
   state.device = { connection: "RPPairing", udid: "DEVICE" };
   state.onSourceSelection({
     kind: "github",
@@ -533,4 +535,92 @@ test("does not prefill a custom icon for Apple TV", () => {
     ID: 1,
   });
   assert.equal(state.form.custom_icon_path, "");
+});
+
+test("records a direct IPA link only after dispatching the install request", async () => {
+  const { state, sockets } = page();
+  const history = [];
+  state.$refs.ipaHistory = { remember: (url) => history.push(url) };
+  const pending = state.onSubmit();
+  assert.deepEqual(history, []);
+  sockets[0].open();
+  await pending;
+  assert.deepEqual(history, [JSON.parse(sockets[0].sent[0].d).ipa_path]);
+});
+
+test("submits the chosen repository asset for server-side resolution", async () => {
+  const { state, sockets } = page();
+  state.installMode = "source";
+  state.sourceSelection = {
+    kind: "github", url: "owner/player", filter: "tvOS", prerelease: false,
+    build: { id: "42", name: "player-tvOS.ipa", version: "v2", download_url: "https://example.org/app.ipa" },
+  };
+  const pending = state.onSubmit();
+  sockets[0].open();
+  await pending;
+  const payload = JSON.parse(sockets[0].sent[0].d);
+  assert.equal(payload.source.url, "owner/player");
+  assert.equal(payload.source.build_id, "42");
+  assert.equal(payload.source.filter, "tvOS");
+  assert.equal(payload.version, "v2");
+});
+
+test("file, link and source keep independent inputs and only the active tab is submitted", async () => {
+  const { state, sockets } = page();
+  const link = state.ipaUrl;
+  const file = { arrayBuffer: async () => new ArrayBuffer(0) };
+  state.setInstallMode("file");
+  await state.onFileChange({ target: { files: [file] } });
+  state.setInstallMode("source");
+  const selection = { kind: "github", url: "owner/tv", build: { id: "2", bundle_id: "com.example.tv" } };
+  state.onSourceSelection(selection);
+  state.setInstallMode("file");
+  assert.equal(state.files[0], file);
+  assert.equal(state.customIdentifierPlaceholder, "com.example.app");
+  state.setInstallMode("source");
+  assert.equal(state.sourceSelection, selection);
+  assert.equal(state.customIdentifierPlaceholder, "com.example.tv");
+  state.setInstallMode("link");
+  assert.equal(state.ipaUrl, link);
+  assert.equal(state.customIdentifierPlaceholder, "install.form.custom_identifier.placeholder");
+  const submit = state.onSubmit();
+  sockets[0].open();
+  await submit;
+  const payload = JSON.parse(sockets[0].sent[0].d);
+  assert.equal(payload.ipa_path, link);
+  assert.equal(payload.source, undefined);
+});
+
+test("late file reads and source results stay with the tab that requested them", async () => {
+  const { state } = page();
+  let resolve;
+  const file = { arrayBuffer: () => new Promise((done) => { resolve = done; }) };
+  state.setInstallMode("file");
+  const reading = state.onFileChange({ target: { files: [file] } });
+  state.setInstallMode("link");
+  state.onSourceSelection({ kind: "github", url: "org/player", build: { id: "1", bundle_id: "com.player" } });
+  resolve(new ArrayBuffer(0));
+  await reading;
+  assert.equal(state.customIdentifierPlaceholder, "install.form.custom_identifier.placeholder");
+  state.setInstallMode("source");
+  assert.equal(state.customIdentifierPlaceholder, "com.player");
+  state.setInstallMode("file");
+  assert.equal(state.customIdentifierPlaceholder, "com.example.app");
+});
+
+test("restoring an installed app keeps a name edited by the user", async () => {
+  const { state } = page();
+  state.accounts = [{ email: "user@example.com" }];
+  state.installedApps = [{
+    account: "user@example.com",
+    bundle_identifier: "com.example.app",
+    custom_name: "Original",
+  }];
+  state.setInstallMode("file");
+  await state.onFileChange({ target: { files: [{ arrayBuffer: async () => new ArrayBuffer(0) }] } });
+  assert.equal(state.form.custom_name, "Original");
+  state.form.custom_name = "Edited";
+  state.setInstallMode("link");
+  state.setInstallMode("file");
+  assert.equal(state.form.custom_name, "Edited");
 });

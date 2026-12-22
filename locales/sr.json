@@ -307,9 +307,13 @@
       "source": {
         "label": "Извор:",
         "url_placeholder": {
-          "github": "owner/repo или https://github.com/owner/repo",
+          "github": "Кључне речи, owner/repo или GitHub URL",
           "altstore": "https://example.com/apps.json"
         },
+        "search": "Претражи",
+        "results": "Резултати за „{{query}}“ · Изаберите пројекат да бисте пронашли најновију IPA",
+        "empty": "Нема складишта. Пробајте друге кључне речи.",
+        "rate_limit": "Достигнуто је ограничење GitHub захтева. Покушајте после {{time}} или подесите GitHub токен.",
         "fetch": "Учитај",
         "prerelease": "Укључи прелиминарна издања",
         "prerelease_badge": "Пре издавања",
@@ -346,6 +350,16 @@
       },
       "choose_ipa": {
         "label": "Изаберите IPA:"
+      },
+      "history": {
+        "links": "Недавне IPA везе",
+        "sources": "Недавни уноси",
+        "save_input": "Сачувај унос",
+        "save": "Сачувај везу",
+        "saved": "Сачувано",
+        "remove": "Уклони из историје",
+        "unavailable": "Није могуће ажурирати историју у овом прегледачу.",
+        "latest": "Пронађи најновију IPA из {{repo}}"
       },
       "ipa_url": {
         "label": "IPA URL:",

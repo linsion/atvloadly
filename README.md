@@ -133,7 +133,13 @@ Download and run the installer (`.exe`) from [Releases](https://github.com/bitxe
 2. Open the web management page, normally it will display the pairable `AppleTV`.
 3. Click on the `AppleTV` device to enter the pairing page and complete the pairing operation.
 4. After successful pairing, return to the home page, where the connected `AppleTV` will be displayed.
-5. Click on the connected `AppleTV` to enter the sideload installation page, select the IPA file that needs to be sideloaded, and click `Install`.
+5. Open the connected `AppleTV`, choose an IPA file, URL or source, select a signer and click `Install`.
+
+**IPA links and GitHub projects**
+
+* Under **IPA URL**, paste a direct download link. You can save it before installation. Submitting an install also saves ordinary links. Links with query strings or fragments require explicit saving because they can contain access tokens. For a GitHub release link, you can install that exact file or look up the latest IPA in its repository.
+* Under **Source → GitHub**, paste a repository URL or `owner/repo`, or search public repositories by keyword. Select a project to see the newest release with an IPA for your device. Check the publisher, version and platform before installing. Enable pre-releases if needed.
+* This browser keeps up to 20 entries each for IPA links, GitHub and AltStore. Searching or fetching saves your input even if the request fails. You can also choose **Save entry** without submitting. Expand **Recent inputs** to repeat a search, fetch a source again or remove an entry. Feed links with query strings or fragments require explicit saving.
 
 ### External certificate (P12) signing
 

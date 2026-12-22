@@ -307,9 +307,13 @@
             "source": {
                 "label": "المصدر:",
                 "url_placeholder": {
-                    "github": "owner/repo أو https://github.com/owner/repo",
+                    "github": "كلمات مفتاحية أو owner/repo أو رابط GitHub",
                     "altstore": "https://example.com/apps.json"
                 },
+                "search": "بحث",
+                "results": "نتائج «{{query}}» · اختر مشروعًا للعثور على أحدث IPA",
+                "empty": "لم يتم العثور على مستودعات. جرّب كلمات أخرى.",
+                "rate_limit": "بلغت حد طلبات GitHub. أعِد المحاولة بعد {{time}} أو اضبط رمز GitHub.",
                 "fetch": "جلب",
                 "prerelease": "تضمين الإصدارات التجريبية",
                 "prerelease_badge": "إصدار تجريبي",
@@ -346,6 +350,16 @@
             },
             "choose_ipa": {
                 "label": "اختر ملف IPA:"
+            },
+            "history": {
+                "links": "روابط IPA الأخيرة",
+                "sources": "المدخلات الأخيرة",
+                "save_input": "حفظ الإدخال",
+                "save": "حفظ الرابط",
+                "saved": "تم الحفظ",
+                "remove": "إزالة من السجل",
+                "unavailable": "تعذّر تحديث السجل في هذا المتصفح.",
+                "latest": "البحث عن أحدث IPA من {{repo}}"
             },
             "ipa_url": {
                 "label": "رابط IPA:",

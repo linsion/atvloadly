@@ -25,6 +25,7 @@ import (
 	"github.com/bitxeno/atvloadly/internal/service"
 	"github.com/bitxeno/atvloadly/internal/signing"
 	"github.com/bitxeno/atvloadly/internal/signing/appcheck"
+	"github.com/bitxeno/atvloadly/internal/source"
 	"github.com/bitxeno/atvloadly/internal/task"
 	"github.com/bitxeno/atvloadly/internal/utils"
 	"github.com/gofiber/contrib/websocket"
@@ -809,10 +810,18 @@ func route(fi *fiber.App) {
 		return c.Status(http.StatusOK).SendString(output)
 	})
 
+	api.Get("/sources/github/search", func(c *fiber.Ctx) error {
+		repos, err := source.SearchGitHub(c.Query("q"))
+		if err != nil {
+			return c.Status(http.StatusOK).JSON(apiSourceError(err))
+		}
+		return c.Status(http.StatusOK).JSON(apiSuccess(repos))
+	})
+
 	api.Get("/sources/preview", func(c *fiber.Ctx) error {
 		preview, err := service.PreviewSource(c.Query("kind"), c.Query("url"), c.Query("device_class"), c.Query("prerelease") == "true")
 		if err != nil {
-			return c.Status(http.StatusOK).JSON(apiError(err.Error()))
+			return c.Status(http.StatusOK).JSON(apiSourceError(err))
 		}
 		return c.Status(http.StatusOK).JSON(apiSuccess(preview))
 	})

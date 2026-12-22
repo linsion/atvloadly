@@ -434,3 +434,36 @@ func TestGitHubFind(t *testing.T) {
 		t.Errorf("Find(999) = %v, want ErrNoMatch", err)
 	}
 }
+
+func TestSearchGitHub(t *testing.T) {
+	serveGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != "/search/repositories" || query.Get("q") != "TV + 音乐 & app is:public" || query.Get("per_page") != "10" {
+			t.Errorf("unexpected search %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"items":[
+			{"full_name":"owner/player","description":"tvOS player","stargazers_count":25},
+			{"full_name":"owner/private","private":true},
+			{"full_name":"owner/other","description":null}
+		]}`))
+	})
+	if _, err := SearchGitHub("   "); err == nil {
+		t.Fatal("accepted empty query")
+	}
+	got, err := SearchGitHub(" TV + 音乐 & app ")
+	if err != nil || len(got) != 2 || got[0].FullName != "owner/player" || got[0].Description != "tvOS player" ||
+		got[0].Stars != 25 || got[1].FullName != "owner/other" {
+		t.Fatalf("SearchGitHub = %+v, %v", got, err)
+	}
+}
+
+func TestSearchGitHubRateLimit(t *testing.T) {
+	serveGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	var limit *RateLimitError
+	if _, err := SearchGitHub("player"); !errors.As(err, &limit) {
+		t.Fatalf("expected rate limit, got %v", err)
+	}
+}

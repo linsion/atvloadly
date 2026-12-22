@@ -3,6 +3,24 @@
 const ownerRepoPattern = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+\/?$/;
 const githubHosts = new Set(["github.com", "www.github.com"]);
 
+// Repository URLs, direct links and filesystem paths are never search terms.
+export function isGitHubKeyword(input) {
+  const value = input.trim();
+  return !!value && !/[/:\\?#@]/.test(value) && !/\.t?ipa$/i.test(value);
+}
+
+// A pinned release remains a direct download unless the user asks for the latest build.
+export function releaseRepository(input) {
+  try {
+    const url = new URL(input);
+    if (!githubHosts.has(url.hostname) || !/^https?:$/.test(url.protocol)) return "";
+    const match = url.pathname.match(/^\/([^/]+\/[^/]+)\/releases\/(?:latest\/)?download\/.+\.t?ipa$/i);
+    return match && ownerRepoPattern.test(match[1]) ? match[1] : "";
+  } catch {
+    return "";
+  }
+}
+
 // guessSourceKind returns "github" for a GitHub repository (owner/repo or a
 // github.com URL), "altstore" for any other http(s) URL, and "" otherwise.
 // Direct IPA links are not sources and return "".

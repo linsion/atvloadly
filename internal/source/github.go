@@ -117,43 +117,88 @@ func githubDownloadRequest(repo, assetID, browserURL string) (DownloadRequest, e
 	}, nil
 }
 
+// GitHubRepository is a public repository returned by keyword search.
+type GitHubRepository struct {
+	FullName    string `json:"full_name"`
+	Description string `json:"description"`
+	Stars       int    `json:"stargazers_count"`
+}
+
+// SearchGitHub returns the best matching public repositories. Release assets
+// are fetched only after the user picks a repository.
+func SearchGitHub(query string) ([]GitHubRepository, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, fmt.Errorf("enter a GitHub search keyword")
+	}
+	var result struct {
+		Items []struct {
+			GitHubRepository
+			Private bool `json:"private"`
+		} `json:"items"`
+	}
+	params := map[string]string{"q": query + " is:public", "per_page": "10"}
+	if err := getGitHubJSON("/search/repositories", params, &result); err != nil {
+		return nil, err
+	}
+	repos := make([]GitHubRepository, 0, len(result.Items))
+	for _, item := range result.Items {
+		if !item.Private && item.FullName != "" {
+			repos = append(repos, item.GitHubRepository)
+		}
+	}
+	return repos, nil
+}
+
 // fetchGitHub lists the latest releases of repo ("owner/repo"). It asks for
 // the largest page GitHub serves so that a stable build published before many
 // pre-releases is still seen, in a single request.
 func fetchGitHub(repo string) (Feed, error) {
+	var releases []githubRelease
+	err := getGitHubJSON("/repos/"+repo+"/releases", map[string]string{"per_page": "100"}, &releases)
+	if err == ErrNotFound {
+		return nil, fmt.Errorf("repository %s %w or private", repo, ErrNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &githubFeed{repo: repo, releases: releases}, nil
+}
+
+func getGitHubJSON(path string, params map[string]string, result any) error {
 	req := newClient().R().
+		SetQueryParams(params).
 		SetHeader("Accept", "application/vnd.github+json").
 		SetHeader("X-GitHub-Api-Version", "2022-11-28")
 	if token := githubAPIToken(); token != "" {
 		req.SetHeader("Authorization", "Bearer "+token)
 	}
-	resp, err := req.Get(fmt.Sprintf("%s/repos/%s/releases?per_page=100", apiBaseURL, repo))
+	resp, err := req.Get(apiBaseURL + path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch GitHub releases: %w", err)
+		return fmt.Errorf("GitHub request failed: %w", err)
 	}
 
 	switch resp.StatusCode() {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return nil, fmt.Errorf("repository %s %w or private", repo, ErrNotFound)
+		return ErrNotFound
 	default:
 		if resp.StatusCode() == http.StatusForbidden || resp.StatusCode() == http.StatusTooManyRequests {
 			if err := rateLimitError(resp.Header(), time.Now()); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		var body struct {
 			Message string `json:"message"`
 		}
 		_ = json.Unmarshal(resp.Body(), &body)
-		return nil, fmt.Errorf("GitHub API returned %d: %s", resp.StatusCode(), body.Message)
+		return fmt.Errorf("GitHub API returned %d: %s", resp.StatusCode(), body.Message)
 	}
 
-	var releases []githubRelease
-	if err := json.Unmarshal(resp.Body(), &releases); err != nil {
-		return nil, fmt.Errorf("invalid GitHub releases response: %w", err)
+	if err := json.Unmarshal(resp.Body(), result); err != nil {
+		return fmt.Errorf("invalid GitHub response: %w", err)
 	}
-	return &githubFeed{repo: repo, releases: releases}, nil
+	return nil
 }
 
 // rateLimitError returns the rate limit reported by the headers of a 403 or

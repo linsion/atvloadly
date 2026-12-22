@@ -25,7 +25,7 @@
           <span class="whitespace-normal break-words">{{ warning }}</span>
         </div>
 
-        <SourcePicker
+        <SourceTabs
           :key="pickerKey"
           :device-class="app.device_class"
           :initial="initial"
@@ -89,12 +89,12 @@
 import dayjs from "dayjs";
 import api from "@/api/api";
 import { toast } from "vue3-toastify";
-import SourcePicker from "@/components/SourcePicker.vue";
+import SourceTabs from "@/components/SourceTabs.vue";
 import { installLinkFilter, updateFailed } from "@/utils/source.mjs";
 
 export default {
   name: "SourceDialog",
-  components: { SourcePicker },
+  components: { SourceTabs },
   emits: ["saved", "update-started"],
   data() {
     return {

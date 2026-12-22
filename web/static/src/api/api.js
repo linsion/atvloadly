@@ -382,10 +382,21 @@ export default {
     });
   },
 
+  searchGitHub: (q) => {
+    return request({
+      url: "/api/sources/github/search",
+      method: "get",
+      timeout: 60000,
+      params: { q },
+      silent: true,
+    });
+  },
+
   previewSource: (params) => {
     return request({
       url: "/api/sources/preview",
       method: "get",
+      silent: true,
       timeout: 60000,
       params,
     });

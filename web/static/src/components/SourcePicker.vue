@@ -1,29 +1,6 @@
 <template>
-  <div class="flex flex-col gap-y-3 w-full atv-source-picker">
+  <div class="flex flex-col gap-y-3 w-full atv-source-panel">
     <div class="form-control w-full">
-      <div class="label gap-x-2">
-        <span class="label-text">{{ $t("install.form.source.label") }}</span>
-        <div class="tabs tabs-boxed flex-nowrap">
-          <button
-            type="button"
-            class="tab tab-sm gap-x-1"
-            :class="{ 'tab-active': kind === 'github' }"
-            :aria-pressed="kind === 'github'"
-            @click="setKind('github')"
-          >
-            <span class="w-4 h-4"><GithubIcon /></span>GitHub
-          </button>
-          <button
-            type="button"
-            class="tab tab-sm gap-x-1"
-            :class="{ 'tab-active': kind === 'altstore' }"
-            :aria-pressed="kind === 'altstore'"
-            @click="setKind('altstore')"
-          >
-            <span class="w-4 h-4"><LinkIcon /></span>AltStore
-          </button>
-        </div>
-      </div>
       <div class="flex items-center gap-x-2 mb-2" v-if="kind === 'altstore' && savedSources?.length">
         <select
           class="select select-bordered select-sm flex-1 min-w-0"
@@ -41,6 +18,7 @@
           type="text"
           class="input input-bordered join-item flex-1 min-w-0"
           v-model="url"
+          :aria-label="$t('install.form.source.label')"
           :placeholder="kind === 'github'
             ? $t('install.form.source.url_placeholder.github')
             : $t('install.form.source.url_placeholder.altstore')"
@@ -57,18 +35,51 @@
           @click="fetchPreview"
         >
           <span class="loading loading-spinner loading-sm" v-show="loading && !all"></span>
-          {{ $t("install.form.source.fetch") }}
+          {{ $t(keyword ? "install.form.source.search" : "install.form.source.fetch") }}
         </button>
       </div>
+      <IpaHistory ref="sourceHistory" :kind="kind" :link="url" @pick="pickSource" />
       <label class="label cursor-pointer justify-start gap-x-2" v-if="kind === 'github'">
         <input
           type="checkbox"
           class="checkbox checkbox-sm"
           v-model="prerelease"
-          @change="fetchPreview"
+          :disabled="loading"
+          @change="!keyword && fetchPreview()"
         />
         <span class="label-text">{{ $t("install.form.source.prerelease") }}</span>
       </label>
+      <details v-if="repositories?.length" :open="!preview">
+        <summary class="text-sm cursor-pointer py-1 break-words">
+          {{ $t("install.form.source.results", { query: searched }) }}
+        </summary>
+        <div class="overflow-y-auto max-h-60 divide-y divide-base-300">
+          <button v-for="repo in repositories" :key="repo.full_name"
+            type="button" class="block text-start py-2 px-2 w-full rounded-lg hover:bg-base-200"
+            :class="{ 'bg-base-200': url === repo.full_name }"
+            @click="pickRepository(repo.full_name)">
+            <span class="flex items-center justify-between gap-2 text-sm">
+              <strong class="break-all">{{ repo.full_name }}</strong>
+              <span class="text-xs shrink-0">★ {{ repo.stargazers_count }}</span>
+            </span>
+            <span v-if="repo.description" class="line-clamp-2 text-xs text-base-content/70 break-words">{{ repo.description }}</span>
+          </button>
+        </div>
+      </details>
+      <p v-else-if="repositories" class="text-sm text-base-content/70" role="status">
+        {{ $t("install.form.source.empty") }}
+      </p>
+      <div v-if="lookupError" role="alert" class="text-sm mt-2 break-words">
+        <p class="text-error">{{ lookupError.message }}</p>
+        <div class="flex flex-wrap gap-x-4 mt-1">
+          <a v-if="repositories?.some(repo => repo.full_name === url)"
+            :href="'https://github.com/' + url + '/releases'" class="link link-primary"
+            target="_blank" rel="noopener noreferrer">GitHub Releases ↗</a>
+          <router-link v-if="lookupError.limited" class="link link-primary" :to="{ name: 'settings' }">
+            {{ $t("settings.update.title") }} → {{ $t("settings.update.github_token.label") }}
+          </router-link>
+        </div>
+      </div>
     </div>
 
     <div class="flex flex-col gap-y-2" v-if="preview">
@@ -226,6 +237,7 @@ import {
   filterMatches,
   formatBytes,
   guessSourceKind,
+  isGitHubKeyword,
   listedBuilds,
   platformLabel,
   searchBuilds,
@@ -239,6 +251,7 @@ const maxListedBuilds = 50;
 export default {
   name: "SourcePicker",
   props: {
+    kind: { type: String, required: true },
     deviceClass: {
       type: String,
       default: "",
@@ -249,15 +262,17 @@ export default {
       default: null,
     },
   },
-  emits: ["update:selection"],
+  emits: ["open-source"],
   data() {
     const initial = this.initial || {};
     pickerCount++;
     return {
       radioName: `source-build-${pickerCount}`,
-      kind: initial.kind || "github",
       url: initial.url || "",
       prerelease: !!initial.prerelease,
+      repositories: null,
+      searched: "",
+      lookupError: null,
       loading: false,
       // Identifies the latest preview or catalog request: older responses are ignored.
       requestSeq: 0,
@@ -283,6 +298,9 @@ export default {
     };
   },
   computed: {
+    keyword() {
+      return this.kind === "github" && isGitHubKeyword(this.url);
+    },
     selectedBuild() {
       if (!this.preview) return null;
       return this.preview.builds.find((b) => this.buildKey(b) === this.selectedId) || null;
@@ -348,9 +366,6 @@ export default {
     },
   },
   watch: {
-    selection(value) {
-      this.$emit("update:selection", value);
-    },
     deviceClass() {
       if (this.all) this.fetchCatalog();
       else if (this.preview) this.loadPreview();
@@ -360,9 +375,9 @@ export default {
     },
   },
   mounted() {
-    this.loadSavedSources();
+    if (this.kind === "altstore") this.loadSavedSources();
     // The initial source has a known kind.
-    if (this.url) this.loadPreview();
+    if (this.url) this.loadPreview(true);
   },
   methods: {
     platformLabel,
@@ -371,16 +386,12 @@ export default {
     buildKey(build) {
       return build.source_url ? `${build.source_url} ${build.id}` : build.id;
     },
-    setKind(kind) {
-      if (this.kind === kind) return;
-      this.kind = kind;
-      this.filter = "";
-      this.clearPreview();
-    },
     // clearPreview forgets the previewed source, with the custom filter
     // written for it.
     clearPreview() {
       this.dropPreview();
+      this.repositories = null;
+      this.lookupError = null;
       if (this.filterCustom) {
         this.filterCustom = false;
         this.filter = "";
@@ -472,17 +483,61 @@ export default {
     },
     // fetchPreview previews the typed URL as the kind of source it looks like.
     fetchPreview() {
+      if (this.loading || !this.url.trim()) return;
+      if (this.keyword) return this.searchRepositories();
       const guessed = guessSourceKind(this.url);
-      if (guessed) this.setKind(guessed);
-      this.loadPreview();
+      if (guessed && guessed !== this.kind) {
+        this.$emit("open-source", guessed, this.url.trim());
+        return;
+      }
+      this.loadPreview(true);
+    },
+    async searchRepositories() {
+      this.clearPreview();
+      const seq = ++this.requestSeq;
+      this.searched = this.url.trim();
+      this.$refs.sourceHistory.remember(this.searched);
+      this.loading = true;
+      try {
+        const res = await api.searchGitHub(this.searched);
+        if (seq === this.requestSeq) this.repositories = res.data || [];
+      } catch (err) {
+        if (seq === this.requestSeq) this.showLookupError(err);
+      } finally {
+        if (seq === this.requestSeq) this.loading = false;
+      }
+    },
+    showLookupError(err) {
+      const retry = err.result?.data?.retry_at;
+      this.lookupError = {
+        limited: !!retry,
+        message: retry
+          ? this.$t("install.form.source.rate_limit", { time: dayjs(retry).format("HH:mm:ss") })
+          : err.result?.msg || err.message,
+      };
+    },
+    pickSource(value) {
+      this.clearPreview();
+      this.filter = "";
+      this.url = value;
+      return this.fetchPreview();
+    },
+    pickRepository(repo) {
+      this.dropPreview();
+      this.filter = "";
+      this.filterCustom = false;
+      this.url = repo;
+      this.loadPreview(true);
     },
     // loadPreview previews the URL as a source of the current kind.
-    loadPreview() {
+    loadPreview(remember = false) {
       const url = this.url.trim();
       if (!url) return;
+      if (remember) this.$refs.sourceHistory.remember(url);
 
       const seq = ++this.requestSeq;
       this.loading = true;
+      this.lookupError = null;
       api
         .previewSource({
           kind: this.kind,
@@ -493,9 +548,10 @@ export default {
         .then((res) => {
           if (seq === this.requestSeq) this.applyPreview(res.data);
         })
-        .catch(() => {
-          // request.js already shows the error.
-          if (seq === this.requestSeq) this.dropPreview();
+        .catch((err) => {
+          if (seq !== this.requestSeq) return;
+          this.dropPreview();
+          this.showLookupError(err);
         })
         .finally(() => {
           if (seq === this.requestSeq) this.loading = false;
@@ -542,54 +598,48 @@ export default {
 </script>
 
 <script setup>
+import IpaHistory from "@/components/IpaHistory.vue";
 import BookmarkIcon from "@/assets/icons/bookmark.svg";
-import GithubIcon from "@/assets/icons/github.svg";
-import LinkIcon from "@/assets/icons/link.svg";
 </script>
 
 <style scoped>
 /* The theme layer gives inputs and buttons their own radius and height;
    keep the URL input and the Fetch button fused like other join rows. */
-.atv-source-picker .join {
+.atv-source-panel .join {
   align-items: stretch;
 }
 
-.atv-source-picker .join > .join-item {
+.atv-source-panel .join > .join-item {
   height: auto;
   min-height: 3rem;
   border-radius: 0;
 }
 
-.atv-source-picker .join > .join-item:first-child {
+.atv-source-panel .join > .join-item:first-child {
   border-start-start-radius: var(--rounded-btn, 0.5rem);
   border-end-start-radius: var(--rounded-btn, 0.5rem);
 }
 
-.atv-source-picker .join > .join-item:last-child {
+.atv-source-panel .join > .join-item:last-child {
   border-start-end-radius: var(--rounded-btn, 0.5rem);
   border-end-end-radius: var(--rounded-btn, 0.5rem);
 }
 
 /* Match the theme's primary buttons and soft notices. */
-.atv-source-picker .tabs-boxed .tab-active {
-  background: var(--atv-button-bg);
-  color: var(--atv-button-text);
-}
-
-.atv-source-picker .badge-success {
+.atv-source-panel .badge-success {
   color: var(--atv-success-text);
   background: var(--atv-success-soft);
   border-color: var(--atv-success-border);
 }
 
-.atv-source-picker .alert-info {
+.atv-source-panel .alert-info {
   background: var(--atv-accent-soft);
   border: 1px solid var(--atv-border);
   color: var(--atv-ink);
   text-align: start;
 }
 
-.atv-source-picker .alert-warning {
+.atv-source-panel .alert-warning {
   padding: 6px 12px;
   border-radius: 10px;
   background: var(--atv-warning-bg);
@@ -628,9 +678,9 @@ import LinkIcon from "@/assets/icons/link.svg";
 }
 
 @media (max-width: 767px) {
-  .atv-source-picker input[type="text"],
-  .atv-source-picker input[type="search"],
-  .atv-source-picker select {
+  .atv-source-panel input[type="text"],
+  .atv-source-panel input[type="search"],
+  .atv-source-panel select {
     font-size: 16px;
   }
 }

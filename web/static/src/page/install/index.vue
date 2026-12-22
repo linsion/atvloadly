@@ -48,6 +48,7 @@
                 :aria-pressed="installMode === 'file'"
                 :aria-label="$t('install.form.mode.file')"
                 :title="$t('install.form.mode.file')"
+                :disabled="loading"
                 @click="setInstallMode('file')"
               >
                 <span class="w-6 h-6"><FolderOpenIcon /></span>
@@ -61,7 +62,7 @@
                 :aria-pressed="installMode === 'link'"
                 :aria-label="$t('install.form.mode.link')"
                 :title="isExternal ? $t('install.form.ipa_url.external_unavailable') : $t('install.form.mode.link')"
-                :disabled="isExternal"
+                :disabled="loading || isExternal"
                 @click="setInstallMode('link')"
               >
                 <span class="w-6 h-6"><LinkIcon /></span>
@@ -74,6 +75,7 @@
                 :aria-pressed="installMode === 'source'"
                 :aria-label="$t('install.form.mode.source')"
                 :title="$t('install.form.mode.source')"
+                :disabled="loading"
                 @click="setInstallMode('source')"
               >
                 <span class="w-6 h-6"><GithubIcon /></span>
@@ -81,13 +83,14 @@
               </button>
             </div>
 
-            <SourcePicker
-              v-if="installMode === 'source'"
+            <SourceTabs
+              v-show="installMode === 'source'"
+              ref="sourceTabs"
+              :disabled="loading || installMode !== 'source'"
               :device-class="device.device_class"
-              :initial="sourceInitial"
               @update:selection="onSourceSelection"
             />
-            <div class="form-control w-full" v-else>
+            <div class="form-control w-full" v-show="installMode !== 'source'">
               <label class="label">
                 <span class="label-text">
                   <template v-if="installMode === 'file'">{{ $t("install.form.choose_ipa.label") }}</template>
@@ -95,24 +98,32 @@
                 </span>
               </label>
               <input
-                v-if="installMode === 'file'"
+                v-show="installMode === 'file'"
                 type="file"
                 class="file-input file-input-bordered w-full"
-                :disabled="loading"
+                :disabled="loading || installMode !== 'file'"
                 @change="onFileChange"
                 accept=".ipa,.tipa"
                 required
               />
               <input
-                v-else
+                v-show="installMode === 'link'"
                 type="url"
                 class="input input-bordered w-full"
-                v-model="ipaUrl"
+                v-model.trim="ipaUrl"
+                :disabled="loading || installMode !== 'link'"
                 placeholder="https://example.com/app.ipa"
                 required
                 @input="onIpaUrlInput"
                 @change="switchToSourceIfRepo"
               />
+              <fieldset v-show="installMode === 'link'" :disabled="loading" class="min-w-0">
+                <button v-if="linkedRepo" type="button" class="link link-primary text-sm text-start mt-2 break-all"
+                  @click="openRepository(linkedRepo)">
+                  {{ $t("install.form.history.latest", { repo: linkedRepo }) }}
+                </button>
+                <IpaHistory ref="ipaHistory" kind="link" :link="ipaUrl" @pick="ipaUrl = $event" />
+              </fieldset>
             </div>
 
             <div class="form-control w-full">
@@ -532,13 +543,13 @@ import {
   needsServerDownload,
   splitDataUrl,
 } from "@/utils/download.mjs";
-import { guessSourceKind } from "@/utils/source.mjs";
+import { guessSourceKind, releaseRepository } from "@/utils/source.mjs";
 import { wsUrl } from "@/utils/app-url.mjs";
 import JSZip from "jszip";
 import CertificateRevokeDialog from "@/components/CertificateRevokeDialog.vue";
 import SigningIssueList from "@/components/SigningIssueList.vue";
 import SigningPlan from "@/components/SigningPlan.vue";
-import SourcePicker from "@/components/SourcePicker.vue";
+import SourceTabs from "@/components/SourceTabs.vue";
 import {
   createSigningReportStream,
   hasWaivableEntitlementIssues,
@@ -571,15 +582,15 @@ function validCustomIdentifier(id) {
 }
 
 export default {
-  components: { CertificateRevokeDialog, SigningIssueList, SigningPlan, SourcePicker },
+  components: { CertificateRevokeDialog, SigningIssueList, SigningPlan, SourceTabs },
   data() {
     return {
       id: "",
       installMode: "file",
       ipaUrl: "",
       files: [],
-      // Source to prefill when a repository URL switched the page to source mode.
-      sourceInitial: null,
+      fileBundleIdentifiers: [],
+      readingFile: false,
       sourceSelection: null,
       ipa: {},
       device: {},
@@ -678,6 +689,9 @@ export default {
     };
   },
   computed: {
+    linkedRepo() {
+      return releaseRepository(this.ipaUrl);
+    },
     selectedSigner: {
       get() {
         if (this.signing.mode === externalMode) {
@@ -884,6 +898,7 @@ export default {
         // file or a source build downloaded by the server, never an IPA URL.
         if (this.installMode === "link") {
           this.setInstallMode("file");
+          return;
         }
         this.prepareExternalIpa();
       } else {
@@ -1243,6 +1258,9 @@ export default {
         // can reach that failure.
         _this.certRevokePayload = external ? null : payload;
         _this.websocketsend(1, payload);
+        if (!source && _this.installMode === "link") {
+          _this.$refs.ipaHistory?.remember(ipa.path);
+        }
       } catch (error) {
         if (isStale()) {
           return;
@@ -1261,18 +1279,24 @@ export default {
       this.$router.push("/");
     },
     setInstallMode(mode) {
-      // The inputs of the current mode keep what they show: keep their state too.
-      if (this.installMode === mode) return;
+      if (this.loading || this.installMode === mode) return;
       this.installMode = mode;
-      this.files = [];
-      this.ipaUrl = "";
-      this.ipaBundleIdentifier = "";
-      this.sourceInitial = null;
-      this.sourceSelection = null;
-      // The external IPA and the values prefilled for it belonged to the
-      // inputs of the previous mode.
-      this.clearPrefilled();
+      // Keep the inputs, but never reuse a signing plan for a different IPA.
       this.cancelExternalIpa();
+      if (mode === "source") {
+        this.onSourceSelection(this.sourceSelection);
+        return;
+      }
+      this.clearIpaHints();
+      if (mode === "file" && this.files.length && !this.readingFile) {
+        this.applyFileSelection();
+      }
+    },
+    clearIpaHints() {
+      this.recommendedAccount = "";
+      this.recommendedIdentityId = 0;
+      this.ipaBundleIdentifier = "";
+      this.clearPrefilled();
     },
     onIpaUrlInput(e) {
       if (e.inputType === "insertFromPaste") {
@@ -1285,15 +1309,17 @@ export default {
       if (this.installMode !== "link" || guessSourceKind(url) !== "github") {
         return;
       }
+      this.openRepository(url);
+    },
+    openRepository(url) {
+      this.sourceSelection = null;
       this.setInstallMode("source");
-      this.sourceInitial = { kind: "github", url };
+      this.$refs.sourceTabs.openSource("github", url);
     },
     onSourceSelection(selection) {
       this.sourceSelection = selection;
-      this.recommendedAccount = "";
-      this.recommendedIdentityId = 0;
-      this.ipaBundleIdentifier = "";
-      this.clearPrefilled();
+      if (this.installMode !== "source") return;
+      this.clearIpaHints();
       if (!selection) {
         if (this.isExternal) {
           this.cancelExternalIpa();
@@ -1421,48 +1447,33 @@ export default {
       }
     },
     async onFileChange(e) {
-      this.files = e.target.files;
-      this.recommendedAccount = "";
-      this.recommendedIdentityId = 0;
-      this.ipaBundleIdentifier = "";
-      this.clearPrefilled();
+      this.files = Array.from(e.target.files);
+      this.fileBundleIdentifiers = [];
+      this.clearIpaHints();
       this.cancelExternalIpa();
-      if (this.files.length > 0) {
-        const file = this.files[0];
-        try {
-          const arrayBuffer = await file.arrayBuffer();
-          const zip = await JSZip.loadAsync(arrayBuffer);
-
-          const plistEntries = Object.keys(zip.files).filter((name) =>
-            name.match(/^Payload\/[^/]+\.app\/Info\.plist$/)
-          );
-
-          for (const entry of plistEntries) {
-            const plistData = await zip.files[entry].async("arraybuffer");
-            if (this.files[0] !== file) {
-              // Another file was chosen meanwhile: its own change recommends.
-              return;
-            }
-            const bundleId = parseBundleIdFromPlist(plistData);
-
-            if (bundleId) {
-              // The placeholder previews it, and an Apple ID install reads it
-              // here: the server sees the IPA only once the install is queued.
-              this.ipaBundleIdentifier = bundleId;
-              for (let app of this.installedApps) {
-                if (app.bundle_identifier !== bundleId) {
-                  continue;
-                }
-                if (this.recommendApp(app)) {
-                  break;
-                }
-              }
-              if (this.recommendedAccount || this.recommendedIdentityId) break;
-            }
-          }
-        } catch (err) {
-          console.error("Failed to read IPA bundle identifier:", err);
+      const file = this.files[0];
+      this.readingFile = !!file;
+      if (!file) return;
+      try {
+        const zip = await JSZip.loadAsync(await file.arrayBuffer());
+        for (const name of Object.keys(zip.files)) {
+          if (!/^Payload\/[^/]+\.app\/Info\.plist$/.test(name)) continue;
+          const plist = await zip.files[name].async("arraybuffer");
+          if (this.files[0] !== file) return;
+          const id = parseBundleIdFromPlist(plist);
+          if (id) this.fileBundleIdentifiers.push(id);
         }
+      } catch (err) {
+        console.error("Failed to read IPA bundle identifier:", err);
+      }
+      if (this.files[0] !== file) return;
+      this.readingFile = false;
+      if (this.installMode === "file") this.applyFileSelection();
+    },
+    applyFileSelection() {
+      for (const id of this.fileBundleIdentifiers) {
+        this.ipaBundleIdentifier = id;
+        if (this.installedApps.some((app) => app.bundle_identifier === id && this.recommendApp(app))) break;
       }
       if (!this.recommendedAccount && !this.recommendedIdentityId && !this.signing.modeChosen) {
         if (this.accounts.length === 0 && this.signing.identities.length === 1) {
@@ -1473,7 +1484,7 @@ export default {
           this.applySigningMode(appleIDMode);
         }
       }
-      this.prepareExternalIpa();
+      if (!this.signing.uploading) this.prepareExternalIpa();
     },
     recommendApp(app) {
       if (app.signing_mode === externalMode) {
@@ -1538,7 +1549,7 @@ export default {
     // the same app and remembers it, so that choosing another IPA or build
     // clears it again.
     prefill(field, value) {
-      if (value) {
+      if (value && !this.form[field]) {
         this.form[field] = value;
         this.prefilled[field] = value;
       }
@@ -1873,6 +1884,7 @@ export default {
 </script>
 
 <script setup>
+import IpaHistory from "@/components/IpaHistory.vue";
 import { truncateIP } from "@/utils/utils";
 import AppleTVIcon from "@/assets/icons/appletv.svg";
 import IPhoneIcon from "@/assets/icons/iphone.svg";

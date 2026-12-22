@@ -307,9 +307,13 @@
             "source": {
                 "label": "Quelle:",
                 "url_placeholder": {
-                    "github": "owner/repo oder https://github.com/owner/repo",
+                    "github": "Suchbegriff, owner/repo oder GitHub-URL",
                     "altstore": "https://example.com/apps.json"
                 },
+                "search": "Suchen",
+                "results": "Ergebnisse für „{{query}}“ · Projekt für die neueste IPA wählen",
+                "empty": "Keine Repositorys gefunden. Andere Suchbegriffe versuchen.",
+                "rate_limit": "GitHub-Anfragelimit erreicht. Nach {{time}} erneut versuchen oder ein GitHub-Token einrichten.",
                 "fetch": "Abrufen",
                 "prerelease": "Vorabversionen einbeziehen",
                 "prerelease_badge": "Vorabversion",
@@ -346,6 +350,16 @@
             },
             "choose_ipa": {
                 "label": "IPA auswählen:"
+            },
+            "history": {
+                "links": "Letzte IPA-Links",
+                "sources": "Letzte Eingaben",
+                "save_input": "Eintrag speichern",
+                "save": "Link speichern",
+                "saved": "Gespeichert",
+                "remove": "Aus Verlauf entfernen",
+                "unavailable": "Der Verlauf konnte in diesem Browser nicht aktualisiert werden.",
+                "latest": "Neueste IPA von {{repo}} suchen"
             },
             "ipa_url": {
                 "label": "IPA-URL:",

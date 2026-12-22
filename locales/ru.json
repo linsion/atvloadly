@@ -307,9 +307,13 @@
             "source": {
                 "label": "Источник:",
                 "url_placeholder": {
-                    "github": "owner/repo или https://github.com/owner/repo",
+                    "github": "Ключевые слова, owner/repo или URL GitHub",
                     "altstore": "https://example.com/apps.json"
                 },
+                "search": "Поиск",
+                "results": "Результаты для «{{query}}» · Выберите проект для поиска последней IPA",
+                "empty": "Репозитории не найдены. Попробуйте другие ключевые слова.",
+                "rate_limit": "Достигнут лимит запросов GitHub. Повторите после {{time}} или настройте токен GitHub.",
                 "fetch": "Загрузить",
                 "prerelease": "Включая пре-релизы",
                 "prerelease_badge": "Пре-релиз",
@@ -346,6 +350,16 @@
             },
             "choose_ipa": {
                 "label": "Выберите IPA:"
+            },
+            "history": {
+                "links": "Недавние ссылки IPA",
+                "sources": "Недавние запросы",
+                "save_input": "Сохранить",
+                "save": "Сохранить ссылку",
+                "saved": "Сохранено",
+                "remove": "Удалить из истории",
+                "unavailable": "Не удалось обновить историю в этом браузере.",
+                "latest": "Найти последнюю IPA из {{repo}}"
             },
             "ipa_url": {
                 "label": "Ссылка на IPA:",

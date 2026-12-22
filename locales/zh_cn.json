@@ -308,9 +308,13 @@
             "source": {
                 "label": "来源：",
                 "url_placeholder": {
-                    "github": "owner/repo 或 https://github.com/owner/repo",
+                    "github": "关键词、owner/repo 或 GitHub 网址",
                     "altstore": "https://example.com/apps.json"
                 },
+                "search": "搜索",
+                "results": "“{{query}}”的搜索结果 · 选择项目查找最新 IPA",
+                "empty": "没有找到相关仓库，请换个关键词。",
+                "rate_limit": "已达到 GitHub 请求上限。请在 {{time}} 后重试，或配置 GitHub Token。",
                 "fetch": "获取",
                 "prerelease": "包含预发布版本",
                 "prerelease_badge": "预发布",
@@ -347,6 +351,16 @@
             },
             "choose_ipa": {
                 "label": "选择ipa:"
+            },
+            "history": {
+                "links": "最近的 IPA 链接",
+                "sources": "最近输入",
+                "save_input": "保存记录",
+                "save": "保存链接",
+                "saved": "已保存",
+                "remove": "移除记录",
+                "unavailable": "当前浏览器无法更新历史记录。",
+                "latest": "查看 {{repo}} 的最新 IPA"
             },
             "ipa_url": {
                 "label": "IPA链接:",

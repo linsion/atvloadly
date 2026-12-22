@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/bitxeno/atvloadly/internal/signing"
+	"github.com/bitxeno/atvloadly/internal/source"
 )
 
 type ApiResult struct {
@@ -35,6 +36,15 @@ func apiError(msg string) ApiResult {
 		Code: -1,
 		Msg:  msg,
 	}
+}
+
+func apiSourceError(err error) ApiResult {
+	result := apiError(err.Error())
+	var limit *source.RateLimitError
+	if errors.As(err, &limit) {
+		result.Data = map[string]any{"retry_at": limit.Reset}
+	}
+	return result
 }
 
 // apiSigningError returns the error payload for err. A *signing.Error in err's

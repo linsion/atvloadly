@@ -307,9 +307,13 @@
       "source": {
         "label": "Källa:",
         "url_placeholder": {
-          "github": "owner/repo eller https://github.com/owner/repo",
+          "github": "Sökord, owner/repo eller GitHub-URL",
           "altstore": "https://example.com/apps.json"
         },
+        "search": "Sök",
+        "results": "Resultat för ”{{query}}” · Välj ett projekt för att hitta senaste IPA",
+        "empty": "Inga projekt hittades. Prova andra sökord.",
+        "rate_limit": "Gränsen för GitHub-anrop har nåtts. Försök igen efter {{time}} eller ange en GitHub-token.",
         "fetch": "Hämta",
         "prerelease": "Inkludera förhandsversioner",
         "prerelease_badge": "Förhandsversion",
@@ -346,6 +350,16 @@
       },
       "choose_ipa": {
         "label": "Välj IPA-fil:"
+      },
+      "history": {
+        "links": "Senaste IPA-länkar",
+        "sources": "Senaste inmatningar",
+        "save_input": "Spara post",
+        "save": "Spara länk",
+        "saved": "Sparad",
+        "remove": "Ta bort ur historiken",
+        "unavailable": "Det gick inte att uppdatera historiken i webbläsaren.",
+        "latest": "Hitta senaste IPA från {{repo}}"
       },
       "ipa_url": {
         "label": "IPA-URL:",
