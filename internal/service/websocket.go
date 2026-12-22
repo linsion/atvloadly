@@ -304,29 +304,26 @@ func runInstallMessage(mgr *manager.WebsocketManager, installMgr *manager.Instal
 		return
 	}
 
-	if installMgr.IsSuccess() {
-		now := time.Now()
-		expirationDate := now.AddDate(0, 0, 7)
-		if installMgr.ProvisioningProfile != nil {
-			expirationDate = installMgr.ProvisioningProfile.ExpirationDate.Local()
-		}
-		v.RefreshedDate = &now
-		v.ExpirationDate = &expirationDate
-		v.RefreshedResult = true
-
-		app, err := SaveApp(v)
-		if err != nil {
-			installMgr.CleanTempFiles(v.IpaPath, v.Icon, v.CustomIconPath)
-			writeInstallFailed(installMgr, fmt.Sprintf("save app to db failed. %s", err.Error()))
-			return
-		} else {
-			// Keep the upload paths for the clean-up below; the deferred
-			// activity log only needs the saved record's ID.
-			v.ID = app.ID
-			runStatus = "success"
-			mgr.WriteMessage("Installation Succeeded!")
-		}
+	now := time.Now()
+	expirationDate := now.AddDate(0, 0, 7)
+	if installMgr.ProvisioningProfile != nil {
+		expirationDate = installMgr.ProvisioningProfile.ExpirationDate.Local()
 	}
+	v.RefreshedDate = &now
+	v.ExpirationDate = &expirationDate
+	v.RefreshedResult = true
+
+	app, err := SaveApp(v)
+	if err != nil {
+		installMgr.CleanTempFiles(v.IpaPath, v.Icon, v.CustomIconPath)
+		writeInstallFailed(installMgr, fmt.Sprintf("save app to db failed. %s", err.Error()))
+		return
+	}
+	// Keep the upload paths for the clean-up below; the deferred
+	// activity log only needs the saved record's ID.
+	v.ID = app.ID
+	runStatus = "success"
+	mgr.WriteMessage("Installation Succeeded!")
 
 	// SaveApp moves the IPA and display icon to their permanent location on
 	// success, and copies the custom icon there, so cleaning the original

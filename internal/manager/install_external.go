@@ -104,7 +104,7 @@ func (t *InstallManager) startExternal(ctx context.Context, opts InstallOptions)
 	}
 
 	args := buildExternalInstallArgs(opts)
-	if err := t.runEngine(ctx, args, ext.TempDir, externalRunEnv(GetRunEnvs(), ext), nil); err != nil {
+	if err := t.runEngine(ctx, args, ext.TempDir, externalRunEnv(installRunEnvs(), ext), nil); err != nil {
 		return classifyExternalFailure(t.outputStdout.Since(mark), err)
 	}
 	if output := t.outputStdout.Since(mark); !strings.Contains(output, engineMarkerInstalled) {
@@ -249,7 +249,7 @@ func engineErrorSummary(output string, runErr error) string {
 // profile and signing failures would fail again identically, and so would an
 // invalid pairing record, which only a new pairing fixes.
 func shouldRetryInstall(mode model.SigningMode, err error, ctxErr error) bool {
-	if errors.Is(err, errDeviceInstallTimeout) {
+	if errors.Is(err, errDeviceInstallTimeout) || errors.Is(err, errInstallUnconfirmed) {
 		return false
 	}
 	if mode.OrDefault() != model.SigningModeExternalCertificate {

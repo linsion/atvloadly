@@ -36,6 +36,8 @@ const installTimeout = 60 * time.Minute
 // The device may still be processing this installation after the engine exits.
 var errDeviceInstallTimeout = fmt.Errorf("%w: IPA upload reached 100%%, timed out waiting for the device to confirm installation", execx.ErrCommandTimeout)
 
+var errInstallUnconfirmed = errors.New("plumesign exited without confirming installation. Check the device before retrying")
+
 // maxCapturedOutput bounds the engine output kept in memory for one
 // installation; older output is dropped and replaced by a truncation marker.
 const maxCapturedOutput = 4 << 20
@@ -147,7 +149,7 @@ func (t *InstallManager) startAppleID(ctx context.Context, opts InstallOptions) 
 
 	ctx = t.withRunTimeout(ctx)
 
-	runEnv, runTempDir, err := appleIDRunEnv(GetRunEnvs(), app.PlumesignTempDir())
+	runEnv, runTempDir, err := appleIDRunEnv(installRunEnvs(), app.PlumesignTempDir())
 	if err != nil {
 		return fmt.Errorf("create isolated install temp dir: %w", err)
 	}
@@ -185,12 +187,25 @@ func (t *InstallManager) startAppleID(ctx context.Context, opts InstallOptions) 
 	if err := t.runEngine(ctx, args, app.Config.Server.DataDir, runEnv, stdinReader); err != nil {
 		return err
 	}
+	if !installSucceeded(t.OutputLog()) {
+		return errInstallUnconfirmed
+	}
 
 	if provisionProfile, perr := model.ParseMobileProvisioningProfileFile(provisionPath); perr == nil {
 		t.ProvisioningProfile = provisionProfile
 	}
 
 	return nil
+}
+
+// Both signing modes rely on INFO messages for upload progress and device
+// confirmation. Do not let a parent's RUST_LOG filter hide those messages.
+func installRunEnvs() []string {
+	env := GetRunEnvs()
+	if app.Settings.Advanced.DebugMode {
+		return env
+	}
+	return utils.MergeEnvs(env, []string{"RUST_LOG=info"})
 }
 
 // signingTempEnv points the signing engine's temporary directory at dir.
@@ -519,10 +534,6 @@ const certificateResetRequiredMarker = "[certificate_reset_required]"
 // slot had to be freed and the user never authorized revoking one.
 func (t *InstallManager) NeedsCertificateReset() bool {
 	return strings.Contains(t.OutputLog(), certificateResetRequiredMarker)
-}
-
-func (t *InstallManager) IsSuccess() bool {
-	return installSucceeded(t.OutputLog())
 }
 
 func installSucceeded(output string) bool {

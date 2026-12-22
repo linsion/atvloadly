@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,25 +38,27 @@ func TestGetRunEnvsRustLogDebug(t *testing.T) {
 	}
 }
 
-// An Apple ID installation hands RUST_LOG=debug to the engine only when debug
-// mode is enabled, proving the setting reaches the install command's env.
-func TestStartAppleIDPassesRustLogDebug(t *testing.T) {
+// plumesign reports remote installation completion at INFO on stderr.
+func TestStartAppleIDKeepsInstallProgress(t *testing.T) {
 	const udid = "TEST-DEVICE-UDID"
 	for _, tt := range []struct {
-		name  string
-		debug bool
-		want  string
+		name   string
+		debug  bool
+		silent bool
+		want   string
 	}{
-		{name: "debug off", debug: false, want: ""},
+		{name: "debug off", debug: false, want: "info"},
 		{name: "debug on", debug: true, want: "debug"},
+		{name: "missing confirmation", silent: true, want: "info"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			record := filepath.Join(dir, "rustlog")
 			script := "#!/bin/sh\n" +
 				"if [ \"$1\" = sign ] || [ \"$1\" = sign-rsd ]; then\n" +
-				"  printf '%s' \"$RUST_LOG\" > " + record + "\n" +
-				"  echo 'Installation Succeeded'\n" +
+				"  printf '%s' \"$RUST_LOG\" > \"$ATVLOADLY_TEST_RECORD\"\n" +
+				"  if [ \"$ATVLOADLY_TEST_SILENT\" = 1 ]; then exit 0; fi\n" +
+				"  case $RUST_LOG in info|debug) echo 'Installation complete!' >&2 ;; esac\n" +
 				"elif [ \"$1\" = check ]; then\n" +
 				"  echo 'SUCCESS'\n" +
 				"fi\n" +
@@ -64,7 +67,11 @@ func TestStartAppleIDPassesRustLogDebug(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-			t.Setenv("RUST_LOG", "")
+			t.Setenv("RUST_LOG", "warn")
+			t.Setenv("ATVLOADLY_TEST_RECORD", record)
+			if tt.silent {
+				t.Setenv("ATVLOADLY_TEST_SILENT", "1")
+			}
 
 			setupAppleIDInstall(t, udid)
 			app.Settings.Advanced.DebugMode = tt.debug
@@ -72,11 +79,19 @@ func TestStartAppleIDPassesRustLogDebug(t *testing.T) {
 			mgr := NewInstallManager()
 			defer mgr.Close()
 
-			if err := mgr.Start(context.Background(), InstallOptions{
+			opts := InstallOptions{
 				UDID:    udid,
+				IP:      "192.0.2.10",
+				Port:    49152,
 				Account: "user@example.com",
 				IpaPath: "app.ipa",
-			}); err != nil {
+			}
+			err := mgr.Start(context.Background(), opts)
+			if tt.silent {
+				if !errors.Is(err, errInstallUnconfirmed) || shouldRetryInstall(opts.SigningMode, err, nil) {
+					t.Fatalf("expected a non-retryable missing confirmation, got %v", err)
+				}
+			} else if err != nil {
 				t.Fatalf("install failed: %v", err)
 			}
 
